@@ -1,0 +1,1285 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CóbrameYa — Comprobantes, Facturación y Control Operativo</title>
+  <meta name="theme-color" content="#1e3a8a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CóbrameYa" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="icon" type="image/png" href="./icon-192.png" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              primary: '#1e3a8a',
+              primaryDark: '#172554',
+              primaryLight: '#dbeafe',
+              secondary: '#d97706',
+              secondaryDark: '#b45309',
+              secondaryLight: '#fef3c7',
+              bg: '#f8fafc',
+              card: '#ffffff',
+              paidBg: '#dcfce7',
+              paidText: '#15803d',
+              pendingBg: '#fef3c7',
+              pendingText: '#b45309'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- html2canvas para exportación de Comprobantes y Facturas a JPG -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <style>
+    :root {
+      --primary: #1e3a8a;
+      --secondary: #d97706;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --paid-bg: #dcfce7;
+      --paid-text: #15803d;
+      --pending-bg: #fef3c7;
+      --pending-text: #b45309;
+    }
+    body {
+      background-color: var(--bg);
+      color: #0f172a;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    .nav-tab.active {
+      background-color: var(--primary);
+      color: #ffffff;
+    }
+    .receipt-paper {
+      background-color: #ffffff;
+      border-top: 6px solid var(--primary);
+    }
+    @media print {
+      body * {
+        visibility: hidden;
+      }
+      #receipt-export-area, #receipt-export-area * {
+        visibility: visible;
+      }
+      #receipt-export-area {
+        position: fixed;
+        left: 0;
+        top: 0;
+        width: 100%;
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Barra Superior -->
+  <header class="bg-[#1e3a8a] text-white shadow-md sticky top-0 z-30 no-print">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <!-- Logo editable en el encabezado -->
+        <div id="header-logo-container" class="w-11 h-11 rounded-xl bg-white text-[#1e3a8a] flex items-center justify-center shadow-sm overflow-hidden border-2 border-[#d97706] shrink-0">
+          <!-- Renderizado dinámico por JS -->
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 id="header-app-name" class="text-xl font-extrabold tracking-tight leading-none">CóbrameYa</h1>
+            <span class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#d97706] text-white">Pro</span>
+          </div>
+          <p id="header-business-name" class="text-xs text-blue-100 mt-0.5">Inversiones YQ — Control de Cobranzas y Facturación</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="openConfigModal()" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-sm font-medium transition border border-white/20">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+          <span>Marca y Logo</span>
+        </button>
+        <button onclick="openInvoiceModal()" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-semibold shadow transition">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i>
+          <span>Nuevo Cobro</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Navegación por pestañas -->
+    <div class="bg-[#172554]/80 border-t border-white/10">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex overflow-x-auto gap-1 py-2">
+        <button onclick="switchTab('dashboard')" data-tab="dashboard" class="nav-tab active inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition text-blue-100 hover:bg-white/10">
+          <i data-lucide="layout-dashboard" class="w-4 h-4"></i> Resumen y Gráficos
+        </button>
+        <button onclick="switchTab('clients')" data-tab="clients" class="nav-tab inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition text-blue-100 hover:bg-white/10">
+          <i data-lucide="users" class="w-4 h-4"></i> Clientes y Saldos
+        </button>
+        <button onclick="switchTab('invoices')" data-tab="invoices" class="nav-tab inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition text-blue-100 hover:bg-white/10">
+          <i data-lucide="receipt" class="w-4 h-4"></i> Comprobantes y Facturas
+        </button>
+        <button onclick="switchTab('expenses')" data-tab="expenses" class="nav-tab inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition text-blue-100 hover:bg-white/10">
+          <i data-lucide="wallet" class="w-4 h-4"></i> Gastos Operativos
+        </button>
+        <button onclick="switchTab('portal')" data-tab="portal" class="nav-tab inline-flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition text-blue-100 hover:bg-white/10">
+          <i data-lucide="smartphone" class="w-4 h-4"></i> Portal del Cliente
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Contenido Principal -->
+  <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1">
+
+    <!-- Notificación Toast -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 hidden bg-[#1e3a8a] text-white px-4 py-3 rounded-xl shadow-lg border-l-4 border-[#d97706] flex items-center gap-2.5 text-sm font-medium no-print">
+      <i data-lucide="check-circle" class="w-4 h-4 text-[#fbbf24]"></i>
+      <span id="toast-message">Acción completada</span>
+    </div>
+
+    <!-- TAB 1: DASHBOARD -->
+    <section id="tab-dashboard" class="space-y-6">
+      <!-- KPIs -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 border-t-4 border-t-[#1e3a8a]">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Total Ingresos</span>
+            <span class="p-2 rounded-lg bg-[#dcfce7] text-[#15803d]"><i data-lucide="trending-up" class="w-4 h-4"></i></span>
+          </div>
+          <p id="kpi-income" class="text-2xl font-extrabold text-slate-900 mt-2">$0.00</p>
+          <p class="text-xs text-[#15803d] font-medium mt-1">Cobros confirmados</p>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 border-t-4 border-t-[#d97706]">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Cuentas por Cobrar</span>
+            <span class="p-2 rounded-lg bg-[#fef3c7] text-[#b45309]"><i data-lucide="clock" class="w-4 h-4"></i></span>
+          </div>
+          <p id="kpi-pending" class="text-2xl font-extrabold text-slate-900 mt-2">$0.00</p>
+          <p class="text-xs text-[#b45309] font-medium mt-1">Saldo pendiente total</p>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 border-t-4 border-t-rose-600">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Gastos Operativos</span>
+            <span class="p-2 rounded-lg bg-rose-50 text-rose-700"><i data-lucide="arrow-down-right" class="w-4 h-4"></i></span>
+          </div>
+          <p id="kpi-expenses" class="text-2xl font-extrabold text-slate-900 mt-2">$0.00</p>
+          <p class="text-xs text-rose-600 font-medium mt-1">Egresos registrados</p>
+        </div>
+
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 border-t-4 border-t-[#15803d]">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wide text-slate-500">Utilidad Neta</span>
+            <span class="p-2 rounded-lg bg-blue-50 text-[#1e3a8a]"><i data-lucide="piggy-bank" class="w-4 h-4"></i></span>
+          </div>
+          <p id="kpi-net" class="text-2xl font-extrabold text-[#1e3a8a] mt-2">$0.00</p>
+          <p class="text-xs text-slate-500 font-medium mt-1">Ingresos menos gastos</p>
+        </div>
+      </div>
+
+      <!-- Gráficos -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="lg:col-span-2 bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-base font-bold text-[#1e3a8a] flex items-center gap-2">
+              <i data-lucide="bar-chart-3" class="w-4 h-4 text-[#d97706]"></i> Flujo de Caja (Ingresos vs Gastos)
+            </h2>
+          </div>
+          <div class="h-64">
+            <canvas id="cashflowChart"></canvas>
+          </div>
+        </div>
+        <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-base font-bold text-[#1e3a8a] flex items-center gap-2">
+              <i data-lucide="pie-chart" class="w-4 h-4 text-[#d97706]"></i> Distribución de Gastos
+            </h2>
+          </div>
+          <div class="h-64 flex items-center justify-center">
+            <canvas id="expenseChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Libro Diario -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="p-5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-base font-bold text-[#1e3a8a]">Libro Diario de Movimientos</h2>
+            <p class="text-xs text-slate-500">Últimos ingresos y egresos registrados en el sistema</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="exportCSV()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> Exportar CSV
+            </button>
+            <button onclick="resetDemoData()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 bg-[#fef3c7] hover:bg-amber-200 text-[#b45309] text-xs font-semibold transition">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Restaurar Ejemplo
+            </button>
+          </div>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
+              <tr>
+                <th class="px-5 py-3">Fecha</th>
+                <th class="px-5 py-3">Tipo</th>
+                <th class="px-5 py-3">Descripción</th>
+                <th class="px-5 py-3">Estado</th>
+                <th class="px-5 py-3 text-right">Monto</th>
+              </tr>
+            </thead>
+            <tbody id="ledger-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CLIENTES -->
+    <section id="tab-clients" class="hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-bold text-[#1e3a8a]">Clientes y Saldos</h2>
+          <p class="text-sm text-slate-500">Gestiona tus clientes, deudas pendientes y avances de pago.</p>
+        </div>
+        <button onclick="openClientModal()" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#1e3a8a] hover:bg-[#172554] text-white text-sm font-semibold shadow-sm transition">
+          <i data-lucide="user-plus" class="w-4 h-4"></i> Agregar Cliente
+        </button>
+      </div>
+      <div id="clients-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- TAB 3: COMPROBANTES Y FACTURAS -->
+    <section id="tab-invoices" class="hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-bold text-[#1e3a8a]">Comprobantes y Facturas</h2>
+          <p class="text-sm text-slate-500">Emite, filtra y exporta comprobantes en <strong>JPG</strong> listos para WhatsApp.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="invoice-search" type="text" placeholder="Buscar cliente o N°..." oninput="renderInvoices()" class="px-3 py-2 rounded-lg border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-[#1e3a8a]" />
+          <select id="invoice-filter" onchange="renderInvoices()" class="px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1e3a8a]">
+            <option value="ALL">Todos</option>
+            <option value="PAGADO">Pagados</option>
+            <option value="PENDIENTE">Pendientes</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-[#1e3a8a] text-white text-xs uppercase tracking-wider">
+              <tr>
+                <th class="px-5 py-3">N° Comprobante</th>
+                <th class="px-5 py-3">Fecha</th>
+                <th class="px-5 py-3">Cliente</th>
+                <th class="px-5 py-3">Concepto</th>
+                <th class="px-5 py-3">Estado</th>
+                <th class="px-5 py-3 text-right">Total</th>
+                <th class="px-5 py-3 text-center">Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="invoices-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: GASTOS OPERATIVOS -->
+    <section id="tab-expenses" class="hidden space-y-5">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 class="text-xl font-bold text-[#1e3a8a]">Gastos Operativos</h2>
+          <p class="text-sm text-slate-500">Controla compras, fletes, publicidad y costos operativos.</p>
+        </div>
+        <button onclick="openExpenseModal()" class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-semibold shadow-sm transition">
+          <i data-lucide="plus" class="w-4 h-4"></i> Registrar Gasto
+        </button>
+      </div>
+
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider">
+              <tr>
+                <th class="px-5 py-3">Fecha</th>
+                <th class="px-5 py-3">Categoría</th>
+                <th class="px-5 py-3">Descripción</th>
+                <th class="px-5 py-3 text-right">Monto</th>
+                <th class="px-5 py-3 text-center">Eliminar</th>
+              </tr>
+            </thead>
+            <tbody id="expenses-table-body" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: PORTAL DEL CLIENTE -->
+    <section id="tab-portal" class="hidden space-y-5">
+      <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 max-w-2xl mx-auto">
+        <div class="flex flex-col items-center text-center mb-6">
+          <div id="portal-logo-container" class="w-16 h-16 rounded-2xl bg-slate-50 border-2 border-[#d97706] flex items-center justify-center overflow-hidden mb-3"></div>
+          <h2 id="portal-business-name" class="text-xl font-extrabold text-[#1e3a8a]">Inversiones YQ</h2>
+          <p class="text-sm text-slate-500">Consulta tu estado de cuenta y progreso de pagos en tiempo real</p>
+        </div>
+
+        <div class="mb-5">
+          <label class="block text-xs font-bold uppercase text-slate-500 mb-1">Selecciona tu perfil de cliente</label>
+          <select id="portal-client-select" onchange="renderPortal()" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#1e3a8a]"></select>
+        </div>
+
+        <div id="portal-content" class="space-y-4"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL: CONFIGURACIÓN DE MARCA Y LOGO EDITABLE -->
+  <div id="config-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
+      <div class="bg-[#1e3a8a] text-white px-5 py-4 flex items-center justify-between">
+        <h3 class="font-bold text-base flex items-center gap-2">
+          <i data-lucide="palette" class="w-4 h-4 text-[#fbbf24]"></i> Marca y Logo Editable
+        </h3>
+        <button onclick="closeModal('config-modal')" class="text-blue-100 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Nombre de la Aplicación</label>
+          <input id="cfg-app-name" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-[#1e3a8a] outline-none" value="CóbrameYa" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Nombre del Negocio / Emprendimiento</label>
+          <input id="cfg-business-name" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-[#1e3a8a] outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Subtítulo / Pie de Factura</label>
+          <input id="cfg-footer-note" type="text" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-[#1e3a8a] outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Teléfono / WhatsApp del Negocio</label>
+          <input id="cfg-phone" type="text" placeholder="+58 412 0000000" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-[#1e3a8a] outline-none" />
+        </div>
+
+        <!-- Carga de Logo -->
+        <div class="border border-dashed border-slate-300 rounded-xl p-4 bg-slate-50">
+          <label class="block text-xs font-bold text-[#1e3a8a] uppercase mb-2">Logo Personalizado (Imagen o Insignia)</label>
+          <div class="flex items-center gap-4">
+            <div id="cfg-logo-preview" class="w-16 h-16 rounded-xl bg-white border-2 border-[#d97706] flex items-center justify-center overflow-hidden shrink-0"></div>
+            <div class="space-y-2 flex-1">
+              <input id="cfg-logo-file" type="file" accept="image/*" onchange="handleLogoUpload(event)" class="block w-full text-xs text-slate-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#1e3a8a] file:text-white hover:file:bg-[#172554]" />
+              <div class="flex items-center gap-2">
+                <input id="cfg-logo-initials" type="text" maxlength="3" placeholder="CY" class="w-16 px-2 py-1 rounded-md border border-slate-300 text-xs font-bold text-center uppercase" title="Iniciales si no usas imagen" />
+                <button type="button" onclick="resetLogoToDefault()" class="text-xs font-semibold text-rose-600 hover:underline">Quitar imagen</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex justify-end gap-2 pt-2">
+          <button onclick="closeModal('config-modal')" class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50">Cancelar</button>
+          <button onclick="saveConfig()" class="px-4 py-2 rounded-lg bg-[#1e3a8a] hover:bg-[#172554] text-white text-sm font-semibold shadow-sm">Guardar Cambios</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: NUEVO COBRO / FACTURA -->
+  <div id="invoice-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
+      <div class="bg-[#1e3a8a] text-white px-5 py-4 flex items-center justify-between">
+        <h3 class="font-bold text-base">Emitir Nuevo Comprobante / Cobro</h3>
+        <button onclick="closeModal('invoice-modal')" class="text-blue-100 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="createInvoice(event)" class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Cliente</label>
+          <select id="inv-client" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Concepto / Producto o Servicio</label>
+          <input id="inv-concept" type="text" required placeholder="Ej: Abono compra de mercancía" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Monto Total ($)</label>
+            <input id="inv-total" type="number" step="0.01" min="0.01" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Monto Pagado ($)</label>
+            <input id="inv-paid" type="number" step="0.01" min="0" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Fecha</label>
+            <input id="inv-date" type="date" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Método de Pago</label>
+            <select id="inv-method" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+              <option>Pago Móvil</option>
+              <option>Transferencia</option>
+              <option>Efectivo USD</option>
+              <option>Binance USDT</option>
+              <option>Zelle</option>
+            </select>
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('invoice-modal')" class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-semibold">Guardar y Ver</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: NUEVO CLIENTE -->
+  <div id="client-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
+      <div class="bg-[#1e3a8a] text-white px-5 py-4 flex items-center justify-between">
+        <h3 class="font-bold text-base">Agregar Cliente</h3>
+        <button onclick="closeModal('client-modal')" class="text-blue-100 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="createClient(event)" class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Nombre completo</label>
+          <input id="cli-name" type="text" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">WhatsApp / Teléfono</label>
+          <input id="cli-phone" type="text" required placeholder="+58 412 1234567" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('client-modal')" class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-[#1e3a8a] hover:bg-[#172554] text-white text-sm font-semibold">Guardar Cliente</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: NUEVO GASTO -->
+  <div id="expense-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl max-w-md w-full shadow-xl overflow-hidden">
+      <div class="bg-[#d97706] text-white px-5 py-4 flex items-center justify-between">
+        <h3 class="font-bold text-base">Registrar Gasto Operativo</h3>
+        <button onclick="closeModal('expense-modal')" class="text-amber-100 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="createExpense(event)" class="p-5 space-y-4">
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Categoría</label>
+          <select id="exp-category" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
+            <option>Inventario</option>
+            <option>Envíos y Fletes</option>
+            <option>Publicidad</option>
+            <option>Servicios</option>
+            <option>Otros</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Descripción</label>
+          <input id="exp-desc" type="text" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Monto ($)</label>
+            <input id="exp-amount" type="number" step="0.01" min="0.01" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Fecha</label>
+            <input id="exp-date" type="date" required class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm" />
+          </div>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="closeModal('expense-modal')" class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700">Cancelar</button>
+          <button type="submit" class="px-4 py-2 rounded-lg bg-[#d97706] hover:bg-[#b45309] text-white text-sm font-semibold">Guardar Gasto</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: VISOR DE COMPROBANTE / FACTURA CON EXPORTACIÓN JPG Y WHATSAPP -->
+  <div id="receipt-modal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 hidden items-center justify-center p-4 overflow-y-auto">
+    <div class="max-w-lg w-full my-auto space-y-3">
+      <!-- Área exportable a JPG -->
+      <div id="receipt-export-area" class="receipt-paper rounded-2xl shadow-2xl p-6 text-slate-800 relative overflow-hidden">
+        <!-- Encabezado del Comprobante -->
+        <div class="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
+          <div class="flex items-center gap-3">
+            <div id="rec-logo-container" class="w-14 h-14 rounded-xl bg-slate-50 border-2 border-[#d97706] flex items-center justify-center overflow-hidden shrink-0"></div>
+            <div>
+              <h3 id="rec-business-name" class="text-lg font-extrabold text-[#1e3a8a] leading-tight">Inversiones YQ</h3>
+              <p id="rec-app-tag" class="text-[11px] font-bold uppercase tracking-wider text-[#d97706]">Emitido con CóbrameYa</p>
+              <p id="rec-business-phone" class="text-xs text-slate-500 mt-0.5"></p>
+            </div>
+          </div>
+          <div class="text-right">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Comprobante</span>
+            <p id="rec-number" class="text-base font-extrabold text-[#1e3a8a]">#0001</p>
+            <p id="rec-date" class="text-xs text-slate-500">2026-12-17</p>
+          </div>
+        </div>
+
+        <!-- Datos del Cliente -->
+        <div class="grid grid-cols-2 gap-3 my-4 bg-[#f8fafc] p-3.5 rounded-xl border border-slate-200 text-sm">
+          <div>
+            <p class="text-[10px] font-bold uppercase text-slate-400">Cliente</p>
+            <p id="rec-client-name" class="font-bold text-slate-900"></p>
+            <p id="rec-client-phone" class="text-xs text-slate-500"></p>
+          </div>
+          <div class="text-right">
+            <p class="text-[10px] font-bold uppercase text-slate-400">Método de Pago</p>
+            <p id="rec-method" class="font-semibold text-slate-800"></p>
+            <span id="rec-status-badge" class="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase"></span>
+          </div>
+        </div>
+
+        <!-- Concepto -->
+        <div class="mb-4">
+          <p class="text-[11px] font-bold uppercase text-slate-400 mb-1">Concepto / Detalle</p>
+          <p id="rec-concept" class="text-sm font-medium text-slate-800 border border-slate-200 rounded-lg p-3 bg-white"></p>
+        </div>
+
+        <!-- Barra de progreso de deuda -->
+        <div class="mb-4">
+          <div class="flex justify-between text-xs font-bold mb-1">
+            <span class="text-slate-600">Progreso de pago</span>
+            <span id="rec-progress-text" class="text-[#1e3a8a]">0%</span>
+          </div>
+          <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+            <div id="rec-progress-bar" class="h-full bg-[#d97706] rounded-full transition-all" style="width: 0%;"></div>
+          </div>
+        </div>
+
+        <!-- Totales -->
+        <div class="border-t border-b border-slate-200 py-3 space-y-1.5 text-sm">
+          <div class="flex justify-between">
+            <span class="text-slate-600">Monto Total</span>
+            <span id="rec-total" class="font-bold text-slate-900">$0.00</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-[#15803d] font-medium">Monto Abonado / Pagado</span>
+            <span id="rec-paid" class="font-bold text-[#15803d]">$0.00</span>
+          </div>
+          <div class="flex justify-between text-base pt-1 border-t border-dashed border-slate-200">
+            <span class="font-extrabold text-[#1e3a8a]">Saldo Pendiente</span>
+            <span id="rec-balance" class="font-extrabold text-[#b45309]">$0.00</span>
+          </div>
+        </div>
+
+        <!-- Sello -->
+        <div id="rec-stamp" class="hidden absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 -rotate-12 border-4 border-[#15803d] text-[#15803d] font-black text-3xl px-5 py-1.5 rounded-xl opacity-20 pointer-events-none tracking-widest uppercase">
+          PAGADO
+        </div>
+
+        <!-- Pie de documento -->
+        <div class="text-center mt-5 pt-2">
+          <p id="rec-footer-note" class="text-xs font-bold text-[#1e3a8a]">¡Gracias por su aporte!</p>
+          <p class="text-[10px] text-slate-400 mt-0.5">Comprobante digital generado con CóbrameYa</p>
+        </div>
+      </div>
+
+      <!-- Botones de Acción (No se incluyen en el JPG) -->
+      <div class="bg-white rounded-2xl p-3 shadow-lg flex flex-wrap items-center justify-between gap-2 no-print">
+        <button onclick="downloadReceiptJPG()" class="flex-1 min-w-[130px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#1e3a8a] hover:bg-[#172554] text-white text-xs font-bold transition">
+          <i data-lucide="image" class="w-4 h-4"></i> Descargar JPG
+        </button>
+        <button onclick="shareReceiptWhatsApp()" class="flex-1 min-w-[140px] inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#15803d] hover:bg-green-800 text-white text-xs font-bold transition">
+          <i data-lucide="share-2" class="w-4 h-4"></i> Enviar WhatsApp
+        </button>
+        <button onclick="window.print()" class="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#d97706] hover:bg-[#b45309] text-white text-xs font-bold transition">
+          <i data-lucide="printer" class="w-4 h-4"></i> PDF / Imprimir
+        </button>
+        <button onclick="closeModal('receipt-modal')" class="inline-flex items-center justify-center px-3 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold transition">
+          Cerrar
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // CONFIGURACIÓN Y ESTADO PERSISTENTE (localStorage)
+    // =========================================================================
+    const STORAGE_KEY = 'cobrameya_app_state_v1';
+
+    const DEFAULT_STATE = {
+      config: {
+        appName: 'CóbrameYa',
+        businessName: 'Inversiones YQ',
+        footerNote: '¡Gracias por su aporte!',
+        phone: '+58 412 0000000',
+        logoDataUrl: '',
+        logoInitials: 'CY'
+      },
+      clients: [
+        { id: 'c1', name: 'Yorelys Quintero', phone: '+58 424 4275603' },
+        { id: 'c2', name: 'Carlos Mendoza', phone: '+58 412 5551234' },
+        { id: 'c3', name: 'María González', phone: '+58 414 9876543' }
+      ],
+      invoices: [
+        { id: 'inv-1001', number: '0001', date: '2026-12-10', clientId: 'c1', concept: 'Pedido catálogo ropa y hogar', total: 120.00, paid: 120.00, method: 'Pago Móvil' },
+        { id: 'inv-1002', number: '0002', date: '2026-12-14', clientId: 'c2', concept: 'Repuesto sensor TPS Chevrolet Aveo', total: 85.00, paid: 50.00, method: 'Binance USDT' },
+        { id: 'inv-1003', number: '0003', date: '2026-12-16', clientId: 'c3', concept: 'Compra de lencería y accesorios', total: 60.00, paid: 25.00, method: 'Transferencia' }
+      ],
+      expenses: [
+        { id: 'exp-1', date: '2026-12-08', category: 'Inventario', desc: 'Reposición de mercancía YQ', amount: 75.00 },
+        { id: 'exp-2', date: '2026-12-12', category: 'Envíos y Fletes', desc: 'Courier y entrega local', amount: 18.00 },
+        { id: 'exp-3', date: '2026-12-15', category: 'Publicidad', desc: 'Promoción en redes y WhatsApp', amount: 12.00 }
+      ]
+    };
+
+    let state = loadState();
+    let cashflowChartInstance = null;
+    let expenseChartInstance = null;
+    let activeReceiptInvoice = null;
+    let tempLogoDataUrl = '';
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return { ...DEFAULT_STATE, ...parsed, config: { ...DEFAULT_STATE.config, ...(parsed.config || {}) } };
+        }
+      } catch (e) {
+        console.warn('No se pudo cargar localStorage, usando datos por defecto.');
+      }
+      return JSON.parse(JSON.stringify(DEFAULT_STATE));
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        showToast('Advertencia: almacenamiento lleno (usa un logo más pequeño).');
+      }
+    }
+
+    function resetDemoData() {
+      if (confirm('¿Restaurar todos los datos de ejemplo? Se conservará tu logo y nombre.')) {
+        const currentConfig = { ...state.config };
+        state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+        state.config = currentConfig;
+        saveState();
+        renderAll();
+        showToast('Datos de ejemplo restaurados');
+      }
+    }
+
+    // =========================================================================
+    // UTILIDADES Y RENDERIZADO DE MARCA / LOGO EDITABLE
+    // =========================================================================
+    function formatMoney(val) {
+      return '$' + Number(val || 0).toFixed(2);
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-message').textContent = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function getLogoInnerHTML(dataUrl, initials, sizeClass = 'text-base') {
+      if (dataUrl) {
+        return `<img src="${dataUrl}" alt="Logo" class="w-full h-full object-cover" />`;
+      }
+      const txt = (initials || 'CY').substring(0, 3).toUpperCase();
+      return `<span class="font-black text-[#1e3a8a] ${sizeClass} tracking-tight">${txt}</span>`;
+    }
+
+    function renderBrandIdentity() {
+      const { appName, businessName, logoDataUrl, logoInitials } = state.config;
+      document.title = `${appName} — Comprobantes, Facturación y Control Operativo`;
+      document.getElementById('header-app-name').textContent = appName;
+      document.getElementById('header-business-name').textContent = `${businessName} — Control de Cobranzas y Facturación`;
+      document.getElementById('portal-business-name').textContent = businessName;
+
+      document.getElementById('header-logo-container').innerHTML = getLogoInnerHTML(logoDataUrl, logoInitials, 'text-base');
+      document.getElementById('portal-logo-container').innerHTML = getLogoInnerHTML(logoDataUrl, logoInitials, 'text-xl');
+    }
+
+    // =========================================================================
+    // NAVEGACIÓN Y MODALES
+    // =========================================================================
+    function switchTab(tabId) {
+      document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hidden'));
+      document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tabId);
+      });
+      if (tabId === 'dashboard') renderCharts();
+      if (tabId === 'portal') renderPortal();
+    }
+
+    function openModal(id) {
+      const m = document.getElementById(id);
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+      lucide.createIcons();
+    }
+
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function openConfigModal() {
+      document.getElementById('cfg-app-name').value = state.config.appName;
+      document.getElementById('cfg-business-name').value = state.config.businessName;
+      document.getElementById('cfg-footer-note').value = state.config.footerNote;
+      document.getElementById('cfg-phone').value = state.config.phone;
+      document.getElementById('cfg-logo-initials').value = state.config.logoInitials || 'CY';
+      document.getElementById('cfg-logo-file').value = '';
+      tempLogoDataUrl = state.config.logoDataUrl || '';
+      document.getElementById('cfg-logo-preview').innerHTML = getLogoInnerHTML(tempLogoDataUrl, state.config.logoInitials, 'text-xl');
+      openModal('config-modal');
+    }
+
+    function handleLogoUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        tempLogoDataUrl = e.target.result;
+        document.getElementById('cfg-logo-preview').innerHTML = getLogoInnerHTML(tempLogoDataUrl, document.getElementById('cfg-logo-initials').value, 'text-xl');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetLogoToDefault() {
+      tempLogoDataUrl = '';
+      document.getElementById('cfg-logo-file').value = '';
+      document.getElementById('cfg-logo-preview').innerHTML = getLogoInnerHTML('', document.getElementById('cfg-logo-initials').value || 'CY', 'text-xl');
+    }
+
+    function saveConfig() {
+      state.config.appName = document.getElementById('cfg-app-name').value.trim() || 'CóbrameYa';
+      state.config.businessName = document.getElementById('cfg-business-name').value.trim() || 'Mi Negocio';
+      state.config.footerNote = document.getElementById('cfg-footer-note').value.trim() || '¡Gracias por su aporte!';
+      state.config.phone = document.getElementById('cfg-phone').value.trim();
+      state.config.logoInitials = document.getElementById('cfg-logo-initials').value.trim().toUpperCase() || 'CY';
+      state.config.logoDataUrl = tempLogoDataUrl;
+      saveState();
+      renderBrandIdentity();
+      closeModal('config-modal');
+      showToast('Marca y logo actualizados');
+    }
+
+    // =========================================================================
+    // DASHBOARD, KPIs Y GRÁFICOS
+    // =========================================================================
+    function renderDashboard() {
+      const totalIncome = state.invoices.reduce((s, i) => s + Number(i.paid), 0);
+      const totalPending = state.invoices.reduce((s, i) => s + Math.max(0, Number(i.total) - Number(i.paid)), 0);
+      const totalExpenses = state.expenses.reduce((s, e) => s + Number(e.amount), 0);
+      const net = totalIncome - totalExpenses;
+
+      document.getElementById('kpi-income').textContent = formatMoney(totalIncome);
+      document.getElementById('kpi-pending').textContent = formatMoney(totalPending);
+      document.getElementById('kpi-expenses').textContent = formatMoney(totalExpenses);
+      document.getElementById('kpi-net').textContent = formatMoney(net);
+
+      // Libro Diario
+      const entries = [
+        ...state.invoices.map(i => {
+          const cli = state.clients.find(c => c.id === i.clientId);
+          const isPaid = i.paid >= i.total;
+          return {
+            date: i.date,
+            type: 'INGRESO',
+            desc: `#${i.number} - ${cli ? cli.name : 'Cliente'}: ${i.concept}`,
+            status: isPaid ? 'PAGADO' : 'PENDIENTE',
+            amount: i.paid
+          };
+        }),
+        ...state.expenses.map(e => ({
+          date: e.date,
+          type: 'GASTO',
+          desc: `${e.category}: ${e.desc}`,
+          status: 'EGRESO',
+          amount: -e.amount
+        }))
+      ].sort((a, b) => b.date.localeCompare(a.date));
+
+      const tbody = document.getElementById('ledger-table-body');
+      tbody.innerHTML = entries.map(row => {
+        let badge = '';
+        if (row.status === 'PAGADO') badge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#dcfce7] text-[#15803d]">Pagado</span>';
+        else if (row.status === 'PENDIENTE') badge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#fef3c7] text-[#b45309]">Pendiente</span>';
+        else badge = '<span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">Gasto</span>';
+
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-5 py-3 text-slate-600 whitespace-nowrap">${row.date}</td>
+            <td class="px-5 py-3 font-semibold text-xs ${row.type === 'INGRESO' ? 'text-[#1e3a8a]' : 'text-rose-600'}">${row.type}</td>
+            <td class="px-5 py-3 text-slate-800">${row.desc}</td>
+            <td class="px-5 py-3">${badge}</td>
+            <td class="px-5 py-3 text-right font-bold ${row.amount >= 0 ? 'text-[#15803d]' : 'text-rose-600'}">${row.amount >= 0 ? '+' : ''}${formatMoney(row.amount)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      renderCharts();
+    }
+
+    function renderCharts() {
+      const totalIncome = state.invoices.reduce((s, i) => s + Number(i.paid), 0);
+      const totalPending = state.invoices.reduce((s, i) => s + Math.max(0, Number(i.total) - Number(i.paid)), 0);
+      const totalExpenses = state.expenses.reduce((s, e) => s + Number(e.amount), 0);
+
+      const cfCtx = document.getElementById('cashflowChart').getContext('2d');
+      if (cashflowChartInstance) cashflowChartInstance.destroy();
+      cashflowChartInstance = new Chart(cfCtx, {
+        type: 'bar',
+        data: {
+          labels: ['Ingresos Cobrados', 'Por Cobrar', 'Gastos Operativos'],
+          datasets: [{
+            label: 'Monto (USD)',
+            data: [totalIncome, totalPending, totalExpenses],
+            backgroundColor: ['#1e3a8a', '#d97706', '#e11d48'],
+            borderRadius: 8
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true } }
+        }
+      });
+
+      const expByCat = {};
+      state.expenses.forEach(e => { expByCat[e.category] = (expByCat[e.category] || 0) + Number(e.amount); });
+      const expCtx = document.getElementById('expenseChart').getContext('2d');
+      if (expenseChartInstance) expenseChartInstance.destroy();
+      expenseChartInstance = new Chart(expCtx, {
+        type: 'doughnut',
+        data: {
+          labels: Object.keys(expByCat).length ? Object.keys(expByCat) : ['Sin gastos'],
+          datasets: [{
+            data: Object.values(expByCat).length ? Object.values(expByCat) : [1],
+            backgroundColor: ['#1e3a8a', '#d97706', '#15803d', '#64748b', '#e11d48']
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { position: 'bottom' } }
+        }
+      });
+    }
+
+    function exportCSV() {
+      const headers = ['Fecha', 'Tipo', 'Concepto', 'Total', 'Pagado'];
+      const rows = [
+        ...state.invoices.map(i => [i.date, 'INGRESO', `"${i.concept}"`, i.total, i.paid]),
+        ...state.expenses.map(e => [e.date, 'GASTO', `"${e.desc}"`, e.amount, e.amount])
+      ];
+      const csv = [headers.join(','), ...rows.map(r => r.join(','))].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `CobrameYa_Libro_Diario_${new Date().toISOString().slice(0,10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSV exportado correctamente');
+    }
+
+    // =========================================================================
+    // CLIENTES
+    // =========================================================================
+    function openClientModal() {
+      document.getElementById('cli-name').value = '';
+      document.getElementById('cli-phone').value = '';
+      openModal('client-modal');
+    }
+
+    function createClient(e) {
+      e.preventDefault();
+      state.clients.push({
+        id: 'c-' + Date.now(),
+        name: document.getElementById('cli-name').value.trim(),
+        phone: document.getElementById('cli-phone').value.trim()
+      });
+      saveState();
+      closeModal('client-modal');
+      renderAll();
+      showToast('Cliente agregado');
+    }
+
+    function renderClients() {
+      const grid = document.getElementById('clients-grid');
+      grid.innerHTML = state.clients.map(c => {
+        const cliInvs = state.invoices.filter(i => i.clientId === c.id);
+        const total = cliInvs.reduce((s, i) => s + Number(i.total), 0);
+        const paid = cliInvs.reduce((s, i) => s + Number(i.paid), 0);
+        const bal = Math.max(0, total - paid);
+        const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 100;
+
+        return `
+          <div class="bg-white rounded-2xl p-5 shadow-sm border border-slate-200 flex flex-col justify-between">
+            <div>
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <h3 class="font-bold text-[#1e3a8a] text-base">${c.name}</h3>
+                  <p class="text-xs text-slate-500">${c.phone}</p>
+                </div>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${bal === 0 ? 'bg-[#dcfce7] text-[#15803d]' : 'bg-[#fef3c7] text-[#b45309]'}">
+                  ${bal === 0 ? 'Al día' : 'Pendiente'}
+                </span>
+              </div>
+              <div class="mt-4">
+                <div class="flex justify-between text-xs font-semibold mb-1">
+                  <span class="text-slate-500">Progreso</span>
+                  <span class="text-[#1e3a8a]">${pct}%</span>
+                </div>
+                <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div class="h-full bg-[#d97706] rounded-full" style="width:${pct}%"></div>
+                </div>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-2 mt-4 pt-3 border-t border-slate-100 text-xs">
+              <div>
+                <p class="text-slate-400">Pagado</p>
+                <p class="font-bold text-[#15803d]">${formatMoney(paid)}</p>
+              </div>
+              <div class="text-right">
+                <p class="text-slate-400">Saldo</p>
+                <p class="font-bold text-[#b45309]">${formatMoney(bal)}</p>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // COMPROBANTES / FACTURAS Y EXPORTACIÓN A JPG + WHATSAPP
+    // =========================================================================
+    function openInvoiceModal() {
+      const sel = document.getElementById('inv-client');
+      sel.innerHTML = state.clients.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+      document.getElementById('inv-date').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('inv-concept').value = '';
+      document.getElementById('inv-total').value = '';
+      document.getElementById('inv-paid').value = '';
+      openModal('invoice-modal');
+    }
+
+    function createInvoice(e) {
+      e.preventDefault();
+      const nextNum = String(state.invoices.length + 1).padStart(4, '0');
+      const newInv = {
+        id: 'inv-' + Date.now(),
+        number: nextNum,
+        date: document.getElementById('inv-date').value,
+        clientId: document.getElementById('inv-client').value,
+        concept: document.getElementById('inv-concept').value.trim(),
+        total: parseFloat(document.getElementById('inv-total').value) || 0,
+        paid: parseFloat(document.getElementById('inv-paid').value) || 0,
+        method: document.getElementById('inv-method').value
+      };
+      state.invoices.unshift(newInv);
+      saveState();
+      closeModal('invoice-modal');
+      renderAll();
+      viewReceipt(newInv.id);
+      showToast(`Comprobante #${nextNum} creado`);
+    }
+
+    function renderInvoices() {
+      const q = (document.getElementById('invoice-search').value || '').toLowerCase();
+      const filter = document.getElementById('invoice-filter').value;
+      const tbody = document.getElementById('invoices-table-body');
+
+      const filtered = state.invoices.filter(inv => {
+        const cli = state.clients.find(c => c.id === inv.clientId);
+        const isPaid = inv.paid >= inv.total;
+        if (filter === 'PAGADO' && !isPaid) return false;
+        if (filter === 'PENDIENTE' && isPaid) return false;
+        const text = `${inv.number} ${inv.concept} ${cli ? cli.name : ''}`.toLowerCase();
+        return text.includes(q);
+      });
+
+      tbody.innerHTML = filtered.map(inv => {
+        const cli = state.clients.find(c => c.id === inv.clientId);
+        const isPaid = inv.paid >= inv.total;
+        return `
+          <tr class="hover:bg-slate-50">
+            <td class="px-5 py-3 font-extrabold text-[#1e3a8a]">#${inv.number}</td>
+            <td class="px-5 py-3 text-slate-600">${inv.date}</td>
+            <td class="px-5 py-3 font-medium text-slate-900">${cli ? cli.name : 'Cliente'}</td>
+            <td class="px-5 py-3 text-slate-600">${inv.concept}</td>
+            <td class="px-5 py-3">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${isPaid ? 'bg-[#dcfce7] text-[#15803d]' : 'bg-[#fef3c7] text-[#b45309]'}">
+                ${isPaid ? 'Pagado' : 'Pendiente'}
+              </span>
+            </td>
+            <td class="px-5 py-3 text-right font-bold text-slate-900">${formatMoney(inv.total)}</td>
+            <td class="px-5 py-3 text-center">
+              <button onclick="viewReceipt('${inv.id}')" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1e3a8a] hover:bg-[#172554] text-white text-xs font-semibold transition">
+                <i data-lucide="file-image" class="w-3.5 h-3.5"></i> Ver / JPG
+              </button>
+            </td>
+          </tr>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    function viewReceipt(invId) {
+      const inv = state.invoices.find(i => i.id === invId);
+      if (!inv) return;
+      activeReceiptInvoice = inv;
+      const cli = state.clients.find(c => c.id === inv.clientId) || { name: 'Cliente', phone: '' };
+      const bal = Math.max(0, inv.total - inv.paid);
+      const pct = inv.total > 0 ? Math.min(100, Math.round((inv.paid / inv.total) * 100)) : 100;
+      const isPaid = bal === 0;
+
+      document.getElementById('rec-logo-container').innerHTML = getLogoInnerHTML(state.config.logoDataUrl, state.config.logoInitials, 'text-lg');
+      document.getElementById('rec-business-name').textContent = state.config.businessName;
+      document.getElementById('rec-app-tag').textContent = `Emitido con ${state.config.appName}`;
+      document.getElementById('rec-business-phone').textContent = state.config.phone || '';
+      document.getElementById('rec-footer-note').textContent = state.config.footerNote;
+
+      document.getElementById('rec-number').textContent = `#${inv.number}`;
+      document.getElementById('rec-date').textContent = inv.date;
+      document.getElementById('rec-client-name').textContent = cli.name;
+      document.getElementById('rec-client-phone').textContent = cli.phone;
+      document.getElementById('rec-method').textContent = inv.method;
+      document.getElementById('rec-concept').textContent = inv.concept;
+
+      const badge = document.getElementById('rec-status-badge');
+      badge.textContent = isPaid ? 'PAGADO' : 'PENDIENTE';
+      badge.className = `inline-block mt-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold uppercase ${isPaid ? 'bg-[#dcfce7] text-[#15803d]' : 'bg-[#fef3c7] text-[#b45309]'}`;
+
+      document.getElementById('rec-progress-text').textContent = `${pct}%`;
+      document.getElementById('rec-progress-bar').style.width = `${pct}%`;
+
+      document.getElementById('rec-total').textContent = formatMoney(inv.total);
+      document.getElementById('rec-paid').textContent = formatMoney(inv.paid);
+      document.getElementById('rec-balance').textContent = formatMoney(bal);
+
+      document.getElementById('rec-stamp').classList.toggle('hidden', !isPaid);
+      openModal('receipt-modal');
+    }
+
+    async function renderReceiptToCanvas() {
+      const target = document.getElementById('receipt-export-area');
+      if (typeof html2canvas === 'undefined') {
+        throw new Error('html2canvas no está disponible');
+      }
+      return await html2canvas(target, {
+        scale: 2,
+        backgroundColor: '#ffffff',
+        useCORS: true,
+        logging: false
+      });
+    }
+
+    async function downloadReceiptJPG() {
+      if (!activeReceiptInvoice) return;
+      try {
+        showToast('Generando imagen JPG...');
+        const canvas = await renderReceiptToCanvas();
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
+        const link = document.createElement('a');
+        link.href = dataUrl;
+        link.download = `CobrameYa_Comprobante_${activeReceiptInvoice.number}.jpg`;
+        link.click();
+        showToast('Comprobante JPG descargado');
+      } catch (err) {
+        console.error(err);
+        showToast('Error al generar JPG. Intenta con PDF/Imprimir.');
+      }
+    }
+
+    async function shareReceiptWhatsApp() {
+      if (!activeReceiptInvoice) return;
+      const inv = activeReceiptInvoice;
+      const cli = state.clients.find(c => c.id === inv.clientId) || { name: 'Cliente', phone: '' };
+      const bal = Math.max(0, inv.total - inv.paid);
+      const text = `*${state.config.appName} — ${state.config.businessName}*\nComprobante #${inv.number} (${inv.date})\nCliente: ${cli.name}\nConcepto: ${inv.concept}\nTotal: ${formatMoney(inv.total)}\nPagado: ${formatMoney(inv.paid)}\nSaldo pendiente: ${formatMoney(bal)}\n\n${state.config.footerNote}`;
+
+      try {
+        const canvas = await renderReceiptToCanvas();
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+        const file = new File([blob], `CobrameYa_Comprobante_${inv.number}.jpg`, { type: 'image/jpeg' });
+
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: `Comprobante #${inv.number}`,
+            text: text
+          });
+          showToast('Compartido correctamente');
+          return;
+        }
+      } catch (e) {
+        console.warn('Compartir archivo no soportado o cancelado, abriendo WhatsApp Web:', e);
+      }
+
+      // Fallback: abrir WhatsApp con el mensaje y descargar el JPG
+      const cleanPhone = (cli.phone || '').replace(/[^0-9]/g, '');
+      const waUrl = cleanPhone
+        ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`
+        : `https://wa.me/?text=${encodeURIComponent(text)}`;
+      window.open(waUrl, '_blank');
+      showToast('WhatsApp abierto. Adjunta el JPG si lo descargaste.');
+    }
+
+    // =========================================================================
+    // GASTOS OPERATIVOS
+    // =========================================================================
+    function openExpenseModal() {
+      document.getElementById('exp-desc').value = '';
+      document.getElementById('exp-amount').value = '';
+      document.getElementById('exp-date').value = new Date().toISOString().slice(0, 10);
+      openModal('expense-modal');
+    }
+
+    function createExpense(e) {
+      e.preventDefault();
+      state.expenses.unshift({
+        id: 'exp-' + Date.now(),
+        category: document.getElementById('exp-category').value,
+        desc: document.getElementById('exp-desc').value.trim(),
+        amount: parseFloat(document.getElementById('exp-amount').value) || 0,
+        date: document.getElementById('exp-date').value
+      });
+      saveState();
+      closeModal('expense-modal');
+      renderAll();
+      showToast('Gasto registrado');
+    }
+
+    function deleteExpense(id) {
+      state.expenses = state.expenses.filter(e => e.id !== id);
+      saveState();
+      renderAll();
+      showToast('Gasto eliminado');
+    }
+
+    function renderExpenses() {
+      const tbody = document.getElementById('expenses-table-body');
+      tbody.innerHTML = state.expenses.map(e => `
+        <tr class="hover:bg-slate-50">
+          <td class="px-5 py-3 text-slate-600">${e.date}</td>
+          <td class="px-5 py-3 font-semibold text-[#1e3a8a]">${e.category}</td>
+          <td class="px-5 py-3 text-slate-800">${e.desc}</td>
+          <td class="px-5 py-3 text-right font-bold text-rose-600">-${formatMoney(e.amount)}</td>
+          <td class="px-5 py-3 text-center">
+            <button onclick="deleteExpense('${e.id}')" class="text-slate-400 hover:text-rose-600 transition">
+              <i data-lucide="trash-2" class="w-4 h-4 mx-auto"></i>
+            </button>
+          </td>
+        </tr>
+      `).join('');
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // PORTAL DEL CLIENTE
+    // =========================================================================
+    function renderPortal() {
+      const sel = document.getElementById('portal-client-select');
+      const currentVal = sel.value;
+      sel.innerHTML = state.clients.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+      if (currentVal && state.clients.some(c => c.id === currentVal)) sel.value = currentVal;
+
+      const cliId = sel.value;
+      const content = document.getElementById('portal-content');
+      if (!cliId) {
+        content.innerHTML = '<p class="text-center text-sm text-slate-500">No hay clientes registrados.</p>';
+        return;
+      }
+
+      const invs = state.invoices.filter(i => i.clientId === cliId);
+      const total = invs.reduce((s, i) => s + Number(i.total), 0);
+      const paid = invs.reduce((s, i) => s + Number(i.paid), 0);
+      const bal = Math.max(0, total - paid);
+      const pct = total > 0 ? Math.min(100, Math.round((paid / total) * 100)) : 100;
+
+      content.innerHTML = `
+        <div class="grid grid-cols-3 gap-3 text-center">
+          <div class="bg-[#f8fafc] rounded-xl p-3 border border-slate-200">
+            <p class="text-[11px] font-bold text-slate-400 uppercase">Total</p>
+            <p class="text-base font-extrabold text-slate-900">${formatMoney(total)}</p>
+          </div>
+          <div class="bg-[#dcfce7] rounded-xl p-3 border border-green-200">
+            <p class="text-[11px] font-bold text-[#15803d] uppercase">Pagado</p>
+            <p class="text-base font-extrabold text-[#15803d]">${formatMoney(paid)}</p>
+          </div>
+          <div class="bg-[#fef3c7] rounded-xl p-3 border border-amber-200">
+            <p class="text-[11px] font-bold text-[#b45309] uppercase">Saldo</p>
+            <p class="text-base font-extrabold text-[#b45309]">${formatMoney(bal)}</p>
+          </div>
+        </div>
+        <div>
+          <div class="flex justify-between text-xs font-bold mb-1">
+            <span class="text-slate-600">Avance total</span>
+            <span class="text-[#1e3a8a]">${pct}%</span>
+          </div>
+          <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden">
+            <div class="h-full bg-[#d97706] rounded-full" style="width:${pct}%"></div>
+          </div>
+        </div>
+        <div class="space-y-2 pt-2">
+          ${invs.map(i => `
+            <div class="flex items-center justify-between p-3 rounded-xl border border-slate-200 bg-white">
+              <div>
+                <p class="text-sm font-bold text-[#1e3a8a]">Comprobante #${i.number}</p>
+                <p class="text-xs text-slate-500">${i.date} — ${i.concept}</p>
+              </div>
+              <button onclick="viewReceipt('${i.id}')" class="px-3 py-1.5 rounded-lg bg-[#1e3a8a] text-white text-xs font-semibold">
+                Ver JPG
+              </button>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+
+    function renderAll() {
+      renderBrandIdentity();
+      renderDashboard();
+      renderClients();
+      renderInvoices();
+      renderExpenses();
+      renderPortal();
+      lucide.createIcons();
+    }
+
+    window.addEventListener('DOMContentLoaded', renderAll);
+
+    // Registro del Service Worker para instalación como App (PWA)
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch((err) => {
+          console.warn('Service Worker no registrado:', err);
+        });
+      });
+    }
+
+  </script>
+</body>
+</html>
